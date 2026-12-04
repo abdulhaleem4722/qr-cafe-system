@@ -1,22 +1,13 @@
-import { useEffect, useState } from 'react'
-import axios from 'axios'
+import { Routes, Route, Navigate } from "react-router-dom";
+import Login from "./pages/Login";
+import Kitchen from "./pages/Kitchen";
 
-function App() {
-  const [status, setStatus] = useState('Checking...')
-
-  useEffect(() => {
-    axios
-      .get('http://localhost:5000/')
-      .then((res) => setStatus(res.data))
-      .catch(() => setStatus('Server se connect nahi hua ❌'))
-  }, [])
-
+export default function App() {
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-amber-50">
-      <h1 className="text-4xl font-bold text-amber-700">QR Cafe System</h1>
-      <p className="text-gray-700">{status}</p>
-    </div>
-  )
+    <Routes>
+      <Route path="/" element={<Navigate to="/login" replace />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/kitchen" element={<Kitchen />} />
+    </Routes>
+  );
 }
-
-export default App
