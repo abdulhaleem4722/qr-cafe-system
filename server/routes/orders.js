@@ -1,0 +1,131 @@
+import express from "express";
+import Restaurant from "../models/Restaurant.js";
+import Table from "../models/Table.js";
+import MenuItem from "../models/MenuItem.js";
+import Order from "../models/Order.js";
+import { protect } from "../middleware/auth.js";
+
+const router = express.Router();
+
+const STATUSES = ["new", "preparing", "ready", "served", "cancelled"];
+
+// POST /api/orders/:slug  -> customer order deta hai
+router.post("/:slug", async (req, res) => {
+  try {
+    const restaurant = await Restaurant.findOne({
+      slug: req.params.slug,
+      isActive: true,
+    });
+    if (!restaurant) {
+      return res.status(404).json({ message: "Cafe nahi mila" });
+    }
+
+    const { tableNumber, items, note } = req.body;
+    if (!tableNumber || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ message: "Table number aur items zaroori hain" });
+    }
+
+    const table = await Table.findOne({
+      restaurantId: restaurant._id,
+      number: Number(tableNumber),
+      isActive: true,
+    });
+    if (!table) {
+      return res.status(400).json({ message: "Yeh table maujood nahi" });
+    }
+
+    const menuItems = await MenuItem.find({
+      _id: { $in: items.map((i) => i.menuItemId) },
+      restaurantId: restaurant._id,
+      isAvailable: true,
+    });
+
+    const orderItems = [];
+    let total = 0;
+
+    for (const i of items) {
+      const found = menuItems.find((m) => m._id.equals(i.menuItemId));
+      const quantity = Number(i.quantity);
+
+      if (!found || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
+        return res.status(400).json({ message: "Koi item ghalat ya available nahi hai" });
+      }
+
+      orderItems.push({
+        menuItemId: found._id,
+        name: found.name,
+        price: found.price,
+        quantity,
+      });
+      total += found.price * quantity;
+    }
+
+    const orderNumber =
+      (await Order.countDocuments({ restaurantId: restaurant._id })) + 1;
+
+    const order = await Order.create({
+      restaurantId: restaurant._id,
+      tableNumber: table.number,
+      orderNumber,
+      items: orderItems,
+      total,
+      note: note || "",
+    });
+req.app.get("io").to(`restaurant:${restaurant._id}`).emit("order:new", order);
+
+    res.status(201).json(order);
+  } catch (err) {
+    if (err.name === "CastError") {
+      return res.status(400).json({ message: "Item ki ID ghalat hai" });
+    }
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// GET /api/orders/:slug  -> orders ki list (sirf staff)
+router.get("/:slug", protect(["admin", "kitchen"]), async (req, res) => {
+  try {
+    const restaurant = await Restaurant.findOne({ slug: req.params.slug });
+    if (!restaurant || !restaurant._id.equals(req.user.restaurantId)) {
+      return res.status(404).json({ message: "Cafe nahi mila" });
+    }
+
+    const filter = { restaurantId: restaurant._id };
+    if (req.query.status) filter.status = req.query.status;
+
+    const orders = await Order.find(filter).sort("-createdAt");
+    res.json(orders);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// PATCH /api/orders/:slug/:orderId/status  -> status badalna (sirf staff)
+router.patch("/:slug/:orderId/status", protect(["admin", "kitchen"]), async (req, res) => {
+  try {
+    const { status } = req.body;
+    if (!STATUSES.includes(status)) {
+      return res.status(400).json({ message: "Status ghalat hai" });
+    }
+
+    const restaurant = await Restaurant.findOne({ slug: req.params.slug });
+    if (!restaurant || !restaurant._id.equals(req.user.restaurantId)) {
+      return res.status(404).json({ message: "Cafe nahi mila" });
+    }
+
+    const order = await Order.findOneAndUpdate(
+      { _id: req.params.orderId, restaurantId: restaurant._id },
+      { status },
+      { new: true }
+    );
+    if (!order) {
+      return res.status(404).json({ message: "Order nahi mila" });
+    }
+    req.app.get("io").to(`restaurant:${restaurant._id}`).emit("order:updated", order);
+
+    res.json(order);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+export default router;

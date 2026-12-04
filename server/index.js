@@ -1,23 +1,50 @@
-import menuRoutes from "./routes/menu.js";
-import dns from "dns";
-dns.setServers(["8.8.8.8", "1.1.1.1"]);
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
+import dns from "dns";
+import http from "http";
+import jwt from "jsonwebtoken";
+import { Server } from "socket.io";
 
+import menuRoutes from "./routes/menu.js";
+import orderRoutes from "./routes/orders.js";
+import authRoutes from "./routes/auth.js";
 
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
 dotenv.config();
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: "*" } });
+
+// Sirf login kiye hue staff socket se jur sakte hain
+io.use((socket, next) => {
+  try {
+    socket.user = jwt.verify(socket.handshake.auth?.token, process.env.JWT_SECRET);
+    next();
+  } catch {
+    next(new Error("Login zaroori hai"));
+  }
+});
+
+// Har staff apne cafe ke room mein jata hai
+io.on("connection", (socket) => {
+  socket.join(`restaurant:${socket.user.restaurantId}`);
+});
+
+app.set("io", io);
+
 app.get("/", (req, res) => {
   res.send("QR Cafe server is running ✅");
 });
 
 app.use("/api/menu", menuRoutes);
+app.use("/api/orders", orderRoutes);
+app.use("/api/auth", authRoutes);
 
 const PORT = process.env.PORT || 5000;
 
@@ -25,6 +52,6 @@ mongoose
   .connect(process.env.MONGO_URI)
   .then(() => {
     console.log("MongoDB connected ✅");
-    app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+    server.listen(PORT, () => console.log(`Server running on port ${PORT}`));
   })
   .catch((err) => console.error("MongoDB connection error:", err.message));
