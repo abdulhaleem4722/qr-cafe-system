@@ -1,9 +1,11 @@
+import menuRoutes from "./routes/menu.js";
 import dns from "dns";
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
+
 
 dotenv.config();
 
@@ -14,6 +16,8 @@ app.use(express.json());
 app.get("/", (req, res) => {
   res.send("QR Cafe server is running ✅");
 });
+
+app.use("/api/menu", menuRoutes);
 
 const PORT = process.env.PORT || 5000;
 
