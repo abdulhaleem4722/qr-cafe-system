@@ -3,6 +3,7 @@ import Category from "../models/Category.js";
 import MenuItem from "../models/MenuItem.js";
 import Table from "../models/Table.js";
 import { protect } from "../middleware/auth.js";
+import Order from "../models/Order.js";
 
 const router = express.Router();
 router.use(protect(["admin"]));
@@ -178,6 +179,73 @@ router.delete(
     });
     if (result.deletedCount === 0) return res.status(404).json({ message: "Table nahi mili" });
     res.json({ message: "Table hata di gayi" });
+  })
+);
+
+
+// ---------- SALES / STATS ----------
+// Pakistan ka waqt (UTC+5, DST nahi hota). Baad mein har cafe ke liye alag timezone ban sakti hai.
+const OFFSET_MS = 5 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const RANGE_DAYS = { today: 1, week: 7, month: 30 };
+
+const startOfLocalDay = (daysAgo = 0) => {
+  const local = new Date(Date.now() + OFFSET_MS);
+  local.setUTCHours(0, 0, 0, 0);
+  return new Date(local.getTime() - OFFSET_MS - daysAgo * DAY_MS);
+};
+
+router.get(
+  "/stats",
+  handle(async (req, res) => {
+    const range = RANGE_DAYS[req.query.range] ? req.query.range : "today";
+    const start = startOfLocalDay(RANGE_DAYS[range] - 1);
+
+    const orders = await Order.find({
+      restaurantId: req.user.restaurantId,
+      createdAt: { $gte: start },
+    })
+      .sort("-createdAt")
+      .lean();
+
+    const sold = orders.filter((o) => o.status !== "cancelled");
+    const revenue = sold.reduce((sum, o) => sum + o.total, 0);
+
+    const itemMap = {};
+    for (const o of sold) {
+      for (const i of o.items) {
+        const row = (itemMap[i.name] ||= { name: i.name, quantity: 0, revenue: 0 });
+        row.quantity += i.quantity;
+        row.revenue += i.quantity * i.price;
+      }
+    }
+
+    const dayMap = {};
+    for (const o of sold) {
+      const day = new Date(new Date(o.createdAt).getTime() + OFFSET_MS).toISOString().slice(0, 10);
+      const row = (dayMap[day] ||= { date: day, orders: 0, revenue: 0 });
+      row.orders += 1;
+      row.revenue += o.total;
+    }
+
+    res.json({
+      range,
+      totalOrders: sold.length,
+      cancelled: orders.length - sold.length,
+      revenue,
+      averageOrder: sold.length ? Math.round(revenue / sold.length) : 0,
+      topItems: Object.values(itemMap).sort((a, b) => b.quantity - a.quantity).slice(0, 5),
+      byDay: Object.values(dayMap).sort((a, b) => a.date.localeCompare(b.date)),
+      recentOrders: orders.slice(0, 30).map((o) => ({
+        _id: o._id,
+        orderNumber: o.orderNumber,
+        tableNumber: o.tableNumber,
+        status: o.status,
+        total: o.total,
+        itemCount: o.items.reduce((n, i) => n + i.quantity, 0),
+        createdAt: o.createdAt,
+      })),
+    });
   })
 );
 

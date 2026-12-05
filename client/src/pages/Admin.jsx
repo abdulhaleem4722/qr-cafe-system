@@ -153,6 +153,12 @@ export default function Admin() {
             Tables / QR
           </button>
           <button
+            onClick={() => navigate("/admin/sales")}
+            className="rounded-lg bg-white/20 px-3 py-1 text-sm hover:bg-white/30"
+          >
+            Sales
+          </button>
+          <button
             onClick={() => navigate("/kitchen")}
             className="rounded-lg bg-white/20 px-3 py-1 text-sm hover:bg-white/30"
           >

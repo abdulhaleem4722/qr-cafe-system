@@ -4,6 +4,7 @@ import Kitchen from "./pages/Kitchen";
 import Menu from "./pages/Menu";
 import Admin from "./pages/Admin";
 import Tables from "./pages/Tables";
+import Sales from "./pages/Sales";
 
 export default function App() {
   return (
@@ -13,6 +14,7 @@ export default function App() {
       <Route path="/kitchen" element={<Kitchen />} />
       <Route path="/admin" element={<Admin />} />
       <Route path="/admin/tables" element={<Tables />} />
+      <Route path="/admin/sales" element={<Sales />} />
       <Route path="/menu/:slug/table/:tableNumber" element={<Menu />} />
     </Routes>
   );
