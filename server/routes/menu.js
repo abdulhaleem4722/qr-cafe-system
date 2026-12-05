@@ -27,6 +27,7 @@ router.get("/:slug", async (req, res) => {
     const menu = categories.map((cat) => ({
       _id: cat._id,
       name: cat.name,
+      icon: cat.icon,
       items: items.filter((item) => item.categoryId.equals(cat._id)),
     }));
 
@@ -38,6 +39,9 @@ router.get("/:slug", async (req, res) => {
         address: restaurant.address,
         phone: restaurant.phone,
         themeColor: restaurant.themeColor,
+        tagline: restaurant.tagline,
+        openingHours: restaurant.openingHours,
+        coverImage: restaurant.coverImage,
         currency: restaurant.currency,
       },
       menu,

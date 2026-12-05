@@ -4,7 +4,11 @@ import { api } from "../api";
 
 export default function Login() {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ slug: "demo-cafe", email: "", password: "" });
+ const [form, setForm] = useState({
+  slug: localStorage.getItem("lastCafe") || "chai-adda",
+  email: "",
+  password: "",
+});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -16,6 +20,7 @@ export default function Login() {
     setLoading(true);
     try {
       const { data } = await api.post("/auth/login", form);
+      localStorage.setItem("lastCafe", data.restaurant.slug);
       localStorage.setItem(
         "auth",
         JSON.stringify({
