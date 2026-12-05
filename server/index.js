@@ -6,6 +6,7 @@ import dns from "dns";
 import http from "http";
 import jwt from "jsonwebtoken";
 import { Server } from "socket.io";
+import rateLimit from "express-rate-limit";
 
 import menuRoutes from "./routes/menu.js";
 import orderRoutes from "./routes/orders.js";
@@ -22,6 +23,26 @@ const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
 
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
+
+app.set("trust proxy", 1);
+
+const limiter = (max) =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: "Bohat zyada koshishen, thori der baad dobara karen" },
+  });
+
+// Login par password andaze lagane se bachao
+app.use("/api/auth/login", limiter(20));
+
+// Order spam se bachao (cafe ke sab customers ek hi WiFi IP par ho sakte hain, is liye hadd kuch kushada rakhi hai)
+const orderLimiter = limiter(150);
+app.use("/api/orders", (req, res, next) =>
+  req.method === "POST" ? orderLimiter(req, res, next) : next()
+);
 
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: allowedOrigins } });
