@@ -130,7 +130,6 @@ router.post("/:slug", async (req, res) => {
     serverError(res, err);
   }
 });
-
 // GET /api/orders/:slug  -> orders ki list (sirf staff)
 router.get("/:slug", protect(["admin", "kitchen"]), async (req, res) => {
   try {
@@ -140,7 +139,9 @@ router.get("/:slug", protect(["admin", "kitchen"]), async (req, res) => {
     }
 
     const filter = { restaurantId: restaurant._id };
-    if (typeof req.query.status === "string" && STATUSES.includes(req.query.status)) {
+    if (req.query.active === "1") {
+      filter.status = { $in: ["new", "preparing", "ready"] };
+    } else if (typeof req.query.status === "string" && STATUSES.includes(req.query.status)) {
       filter.status = req.query.status;
     }
 
@@ -150,7 +151,6 @@ router.get("/:slug", protect(["admin", "kitchen"]), async (req, res) => {
     serverError(res, err);
   }
 });
-
 // PATCH /api/orders/:slug/:orderId/status  -> status badalna (sirf staff)
 router.patch("/:slug/:orderId/status", protect(["admin", "kitchen"]), async (req, res) => {
   try {
