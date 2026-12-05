@@ -13,18 +13,48 @@ function ItemForm({ initial, onSave, onCancel }) {
     e.preventDefault();
     onSave({ ...form, price: Number(form.price) });
   };
-  const input = "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-amber-500";
+  const input =
+    "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-amber-500";
 
   return (
     <form onSubmit={submit} className="space-y-2 rounded-lg bg-amber-50 p-3">
-      <input name="name" value={form.name} onChange={change} placeholder="Item ka naam" className={input} required />
-      <input name="price" type="number" min="0" value={form.price} onChange={change} placeholder="Price" className={input} required />
-      <input name="description" value={form.description} onChange={change} placeholder="Tafseel (optional)" className={input} />
+      <input
+        name="name"
+        value={form.name}
+        onChange={change}
+        placeholder="Item ka naam"
+        className={input}
+        required
+      />
+      <input
+        name="price"
+        type="number"
+        min="0"
+        value={form.price}
+        onChange={change}
+        placeholder="Price"
+        className={input}
+        required
+      />
+      <input
+        name="description"
+        value={form.description}
+        onChange={change}
+        placeholder="Tafseel (optional)"
+        className={input}
+      />
       <div className="flex gap-2">
-        <button type="submit" className="rounded-lg bg-green-600 px-4 py-1.5 text-sm font-medium text-white">
+        <button
+          type="submit"
+          className="rounded-lg bg-green-600 px-4 py-1.5 text-sm font-medium text-white"
+        >
           Save
         </button>
-        <button type="button" onClick={onCancel} className="rounded-lg border px-4 py-1.5 text-sm">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-lg border px-4 py-1.5 text-sm"
+        >
           Cancel
         </button>
       </div>
@@ -96,7 +126,9 @@ export default function Admin() {
     });
 
   const toggleItem = (item) =>
-    run(() => api.patch(`/admin/items/${item._id}`, { isAvailable: !item.isAvailable }));
+    run(() =>
+      api.patch(`/admin/items/${item._id}`, { isAvailable: !item.isAvailable }),
+    );
 
   const deleteItem = (item) => {
     if (window.confirm(`"${item.name}" hata den?`)) {
@@ -114,17 +146,33 @@ export default function Admin() {
           <p className="text-sm opacity-90">{auth.restaurantName}</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => navigate("/kitchen")} className="rounded-lg bg-white/20 px-3 py-1 text-sm hover:bg-white/30">
+          <button
+            onClick={() => navigate("/admin/tables")}
+            className="rounded-lg bg-white/20 px-3 py-1 text-sm hover:bg-white/30"
+          >
+            Tables / QR
+          </button>
+          <button
+            onClick={() => navigate("/kitchen")}
+            className="rounded-lg bg-white/20 px-3 py-1 text-sm hover:bg-white/30"
+          >
             Kitchen
           </button>
-          <button onClick={logout} className="rounded-lg bg-white/20 px-3 py-1 text-sm hover:bg-white/30">
+          <button
+            onClick={logout}
+            className="rounded-lg bg-white/20 px-3 py-1 text-sm hover:bg-white/30"
+          >
             Logout
           </button>
         </div>
       </header>
 
       <main className="mx-auto max-w-3xl space-y-4 p-4">
-        {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</p>}
+        {error && (
+          <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+            {error}
+          </p>
+        )}
 
         <form onSubmit={addCategory} className="flex gap-2">
           <input
@@ -142,7 +190,10 @@ export default function Admin() {
           <section key={cat._id} className="rounded-xl bg-white p-4 shadow">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-lg font-semibold">{cat.name}</h2>
-              <button onClick={() => deleteCategory(cat)} className="text-sm text-red-600 hover:underline">
+              <button
+                onClick={() => deleteCategory(cat)}
+                className="text-sm text-red-600 hover:underline"
+              >
                 Category hatayen
               </button>
             </div>
@@ -157,7 +208,10 @@ export default function Admin() {
                     onCancel={() => setFormFor(null)}
                   />
                 ) : (
-                  <div key={item._id} className="flex items-center justify-between gap-2 border-b pb-2 last:border-0">
+                  <div
+                    key={item._id}
+                    className="flex items-center justify-between gap-2 border-b pb-2 last:border-0"
+                  >
                     <div className={item.isAvailable ? "" : "opacity-50"}>
                       <p className="font-medium">{item.name}</p>
                       <p className="text-sm text-gray-500">Rs {item.price}</p>
@@ -166,28 +220,43 @@ export default function Admin() {
                       <button
                         onClick={() => toggleItem(item)}
                         className={`rounded-lg px-3 py-1 ${
-                          item.isAvailable ? "bg-green-100 text-green-700" : "bg-gray-200 text-gray-600"
+                          item.isAvailable
+                            ? "bg-green-100 text-green-700"
+                            : "bg-gray-200 text-gray-600"
                         }`}
                       >
                         {item.isAvailable ? "Available" : "Khatam"}
                       </button>
-                      <button onClick={() => setFormFor(item._id)} className="rounded-lg border px-3 py-1">
+                      <button
+                        onClick={() => setFormFor(item._id)}
+                        className="rounded-lg border px-3 py-1"
+                      >
                         Edit
                       </button>
-                      <button onClick={() => deleteItem(item)} className="rounded-lg border border-red-300 px-3 py-1 text-red-600">
+                      <button
+                        onClick={() => deleteItem(item)}
+                        className="rounded-lg border border-red-300 px-3 py-1 text-red-600"
+                      >
                         Delete
                       </button>
                     </div>
                   </div>
-                )
+                ),
               )}
             </div>
 
             <div className="mt-3">
               {formFor === `new-${cat._id}` ? (
-                <ItemForm initial={{}} onSave={(data) => saveItem(data, null, cat._id)} onCancel={() => setFormFor(null)} />
+                <ItemForm
+                  initial={{}}
+                  onSave={(data) => saveItem(data, null, cat._id)}
+                  onCancel={() => setFormFor(null)}
+                />
               ) : (
-                <button onClick={() => setFormFor(`new-${cat._id}`)} className="text-sm font-medium text-amber-700 hover:underline">
+                <button
+                  onClick={() => setFormFor(`new-${cat._id}`)}
+                  className="text-sm font-medium text-amber-700 hover:underline"
+                >
                   + Naya item
                 </button>
               )}
