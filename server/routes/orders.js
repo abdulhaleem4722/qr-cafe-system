@@ -3,12 +3,41 @@ import Restaurant from "../models/Restaurant.js";
 import Table from "../models/Table.js";
 import MenuItem from "../models/MenuItem.js";
 import Order from "../models/Order.js";
+import Counter from "../models/Counter.js";
 import { protect } from "../middleware/auth.js";
 import { serverError } from "../utils/serverError.js";
 
 const router = express.Router();
 
 const STATUSES = ["new", "preparing", "ready", "served", "cancelled"];
+
+// Har cafe ke liye alag counter. Do orders ek saath aayen tab bhi number alag alag milta hai.
+const nextOrderNumber = async (restaurantId) => {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const existing = await Counter.findOneAndUpdate(
+        { restaurantId },
+        { $inc: { seq: 1 } },
+        { new: true }
+      );
+      if (existing) return existing.seq;
+
+      // Pehli baar: maujooda sab se bare order number se aage chalo
+      const last = await Order.findOne({ restaurantId })
+        .sort("-orderNumber")
+        .select("orderNumber")
+        .lean();
+      const created = await Counter.create({
+        restaurantId,
+        seq: (last?.orderNumber || 0) + 1,
+      });
+      return created.seq;
+    } catch (err) {
+      if (err.code !== 11000) throw err;
+    }
+  }
+  throw new Error("Order number nahi ban saka");
+};
 
 // POST /api/orders/:slug  -> customer order deta hai
 router.post("/:slug", async (req, res) => {
@@ -26,17 +55,22 @@ router.post("/:slug", async (req, res) => {
     if (!tableNumber || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: "Table number aur items zaroori hain" });
     }
+    if (typeof tableNumber !== "number" && typeof tableNumber !== "string") {
+      return res.status(400).json({ message: "Table number ghalat hai" });
+    }
     if (items.length > 50 || items.some((i) => !i || typeof i.menuItemId !== "string")) {
       return res.status(400).json({ message: "Items ghalat hain" });
     }
-    if (typeof tableNumber !== "number" && typeof tableNumber !== "string") {
+
+    const tableNo = Number(tableNumber);
+    if (!Number.isInteger(tableNo) || tableNo < 1) {
       return res.status(400).json({ message: "Table number ghalat hai" });
     }
     const cleanNote = typeof note === "string" ? note.trim().slice(0, 200) : "";
 
     const table = await Table.findOne({
       restaurantId: restaurant._id,
-      number: Number(tableNumber),
+      number: tableNo,
       isActive: true,
     });
     if (!table) {
@@ -50,6 +84,7 @@ router.post("/:slug", async (req, res) => {
     });
 
     const orderItems = [];
+    let totalQty = 0;
     let total = 0;
 
     for (const i of items) {
@@ -60,6 +95,7 @@ router.post("/:slug", async (req, res) => {
         return res.status(400).json({ message: "Koi item ghalat ya available nahi hai" });
       }
 
+      totalQty += quantity;
       orderItems.push({
         menuItemId: found._id,
         name: found.name,
@@ -69,8 +105,11 @@ router.post("/:slug", async (req, res) => {
       total += found.price * quantity;
     }
 
-    const orderNumber =
-      (await Order.countDocuments({ restaurantId: restaurant._id })) + 1;
+    if (totalQty > 100) {
+      return res.status(400).json({ message: "Ek order mein 100 se zyada items nahi ho sakte" });
+    }
+
+    const orderNumber = await nextOrderNumber(restaurant._id);
 
     const order = await Order.create({
       restaurantId: restaurant._id,

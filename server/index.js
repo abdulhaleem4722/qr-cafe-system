@@ -74,6 +74,17 @@ app.use("/api/orders", orderRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
 
+// Maujood nahi route
+app.use((req, res) => res.status(404).json({ message: "Nahi mila" }));
+
+// Aakhri jaal: andar ka koi error, stack trace ya code bahar nahi jata
+app.use((err, req, res, next) => {
+  if (err.type === "entity.parse.failed") return res.status(400).json({ message: "Data ghalat hai" });
+  if (err.type === "entity.too.large") return res.status(413).json({ message: "Data bohat bara hai" });
+  console.error(err);
+  res.status(500).json({ message: "Server mein masla aaya, dobara koshish karen" });
+});
+
 const PORT = process.env.PORT || 5000;
 
 mongoose

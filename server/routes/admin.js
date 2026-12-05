@@ -9,6 +9,16 @@ import { serverError } from "../utils/serverError.js";
 const router = express.Router();
 router.use(protect(["admin"]));
 
+// Admin ki body sirf seedhi values (text, number, true/false) ho sakti hai.
+// Objects ya arrays (jaise {"$ne": ""}) foran rok diye jate hain.
+router.use((req, res, next) => {
+  const body = req.body || {};
+  if (Object.values(body).some((v) => v !== null && typeof v === "object")) {
+    return res.status(400).json({ message: "Data ghalat hai" });
+  }
+  next();
+});
+
 const pick = (obj, keys) =>
   Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
 
@@ -47,7 +57,7 @@ router.post(
   "/categories",
   handle(async (req, res) => {
     const rid = req.user.restaurantId;
-    const name = (req.body.name || "").trim();
+   const name = String(req.body.name ?? "").trim().slice(0, 60);
     if (!name) return res.status(400).json({ message: "Category ka naam zaroori hai" });
 
     const count = await Category.countDocuments({ restaurantId: rid });
@@ -94,8 +104,9 @@ router.post(
     const category = await Category.findOne({ _id: categoryId, restaurantId: rid });
     if (!category) return res.status(400).json({ message: "Category ghalat hai" });
 
-    const cleanName = (name || "").trim();
+    const cleanName = String(name ?? "").trim().slice(0, 80);
     const cleanPrice = Number(price);
+    if (cleanPrice > 1000000) return res.status(400).json({ message: "Price bohat zyada hai" });
     if (!cleanName || !Number.isFinite(cleanPrice) || cleanPrice < 0) {
       return res.status(400).json({ message: "Naam aur sahi price zaroori hain" });
     }
