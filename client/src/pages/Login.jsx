@@ -25,7 +25,7 @@ export default function Login() {
           restaurantName: data.restaurant.name,
         })
       );
-      navigate("/kitchen");
+     navigate(data.user.role === "admin" ? "/admin" : "/kitchen");
     } catch (err) {
       setError(err.response?.data?.message || "Server se connect nahi hua");
     } finally {
