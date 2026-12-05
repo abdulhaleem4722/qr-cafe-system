@@ -2,6 +2,7 @@ import express from "express";
 import Restaurant from "../models/Restaurant.js";
 import Category from "../models/Category.js";
 import MenuItem from "../models/MenuItem.js";
+import { serverError } from "../utils/serverError.js";
 
 const router = express.Router();
 
@@ -42,7 +43,7 @@ router.get("/:slug", async (req, res) => {
       menu,
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    serverError(res, err);
   }
 });
 

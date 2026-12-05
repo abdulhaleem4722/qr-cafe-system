@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import Restaurant from "../models/Restaurant.js";
 import User from "../models/User.js";
+import { serverError } from "../utils/serverError.js";
 
 const router = express.Router();
 
@@ -10,6 +11,10 @@ const router = express.Router();
 router.post("/login", async (req, res) => {
   try {
     const { slug, email, password } = req.body;
+
+    if ([slug, email, password].some((v) => typeof v !== "string")) {
+  return res.status(400).json({ message: "Data ghalat hai" });
+}
     if (!slug || !email || !password) {
       return res.status(400).json({ message: "Cafe, email aur password zaroori hain" });
     }
@@ -36,7 +41,7 @@ router.post("/login", async (req, res) => {
       restaurant: { name: restaurant.name, slug: restaurant.slug },
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    serverError(res, err);
   }
 });
 

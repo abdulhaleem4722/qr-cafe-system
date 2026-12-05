@@ -4,6 +4,7 @@ import Table from "../models/Table.js";
 import MenuItem from "../models/MenuItem.js";
 import Order from "../models/Order.js";
 import { protect } from "../middleware/auth.js";
+import { serverError } from "../utils/serverError.js";
 
 const router = express.Router();
 
@@ -21,9 +22,17 @@ router.post("/:slug", async (req, res) => {
     }
 
     const { tableNumber, items, note } = req.body;
+
     if (!tableNumber || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: "Table number aur items zaroori hain" });
     }
+    if (items.length > 50 || items.some((i) => !i || typeof i.menuItemId !== "string")) {
+      return res.status(400).json({ message: "Items ghalat hain" });
+    }
+    if (typeof tableNumber !== "number" && typeof tableNumber !== "string") {
+      return res.status(400).json({ message: "Table number ghalat hai" });
+    }
+    const cleanNote = typeof note === "string" ? note.trim().slice(0, 200) : "";
 
     const table = await Table.findOne({
       restaurantId: restaurant._id,
@@ -69,16 +78,17 @@ router.post("/:slug", async (req, res) => {
       orderNumber,
       items: orderItems,
       total,
-      note: note || "",
+      note: cleanNote,
     });
-req.app.get("io").to(`restaurant:${restaurant._id}`).emit("order:new", order);
+
+    req.app.get("io").to(`restaurant:${restaurant._id}`).emit("order:new", order);
 
     res.status(201).json(order);
   } catch (err) {
     if (err.name === "CastError") {
       return res.status(400).json({ message: "Item ki ID ghalat hai" });
     }
-    res.status(500).json({ message: err.message });
+    serverError(res, err);
   }
 });
 
@@ -91,12 +101,14 @@ router.get("/:slug", protect(["admin", "kitchen"]), async (req, res) => {
     }
 
     const filter = { restaurantId: restaurant._id };
-    if (req.query.status) filter.status = req.query.status;
+    if (typeof req.query.status === "string" && STATUSES.includes(req.query.status)) {
+      filter.status = req.query.status;
+    }
 
     const orders = await Order.find(filter).sort("-createdAt");
     res.json(orders);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    serverError(res, err);
   }
 });
 
@@ -104,7 +116,7 @@ router.get("/:slug", protect(["admin", "kitchen"]), async (req, res) => {
 router.patch("/:slug/:orderId/status", protect(["admin", "kitchen"]), async (req, res) => {
   try {
     const { status } = req.body;
-    if (!STATUSES.includes(status)) {
+    if (typeof status !== "string" || !STATUSES.includes(status)) {
       return res.status(400).json({ message: "Status ghalat hai" });
     }
 
@@ -121,14 +133,17 @@ router.patch("/:slug/:orderId/status", protect(["admin", "kitchen"]), async (req
     if (!order) {
       return res.status(404).json({ message: "Order nahi mila" });
     }
+
     req.app.get("io").to(`restaurant:${restaurant._id}`).emit("order:updated", order);
 
     res.json(order);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    if (err.name === "CastError") {
+      return res.status(400).json({ message: "Order ki ID ghalat hai" });
+    }
+    serverError(res, err);
   }
 });
-
 
 // GET /api/orders/:slug/track/:publicId  -> customer apna order status dekhta hai
 router.get("/:slug/track/:publicId", async (req, res) => {
@@ -156,7 +171,8 @@ router.get("/:slug/track/:publicId", async (req, res) => {
       createdAt: order.createdAt,
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    serverError(res, err);
   }
 });
+
 export default router;

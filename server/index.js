@@ -7,6 +7,7 @@ import http from "http";
 import jwt from "jsonwebtoken";
 import { Server } from "socket.io";
 import rateLimit from "express-rate-limit";
+import helmet from "helmet";
 
 import menuRoutes from "./routes/menu.js";
 import orderRoutes from "./routes/orders.js";
@@ -20,7 +21,7 @@ const app = express();
 const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
   .split(",")
   .map((s) => s.trim());
-
+app.use(helmet());
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 

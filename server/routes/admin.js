@@ -4,6 +4,7 @@ import MenuItem from "../models/MenuItem.js";
 import Table from "../models/Table.js";
 import { protect } from "../middleware/auth.js";
 import Order from "../models/Order.js";
+import { serverError } from "../utils/serverError.js";
 
 const router = express.Router();
 router.use(protect(["admin"]));
@@ -21,7 +22,7 @@ const handle = (fn) => async (req, res) => {
     if (err.code === 11000) {
       return res.status(409).json({ message: "Yeh pehle se maujood hai" });
     }
-    res.status(500).json({ message: err.message });
+    serverError(res, err);
   }
 };
 
