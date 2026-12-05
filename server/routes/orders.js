@@ -128,4 +128,35 @@ router.patch("/:slug/:orderId/status", protect(["admin", "kitchen"]), async (req
     res.status(500).json({ message: err.message });
   }
 });
+
+
+// GET /api/orders/:slug/track/:publicId  -> customer apna order status dekhta hai
+router.get("/:slug/track/:publicId", async (req, res) => {
+  try {
+    const restaurant = await Restaurant.findOne({ slug: req.params.slug });
+    if (!restaurant) {
+      return res.status(404).json({ message: "Cafe nahi mila" });
+    }
+
+    const order = await Order.findOne({
+      restaurantId: restaurant._id,
+      publicId: req.params.publicId,
+    });
+    if (!order) {
+      return res.status(404).json({ message: "Order nahi mila" });
+    }
+
+    res.json({
+      orderNumber: order.orderNumber,
+      tableNumber: order.tableNumber,
+      status: order.status,
+      items: order.items,
+      total: order.total,
+      note: order.note,
+      createdAt: order.createdAt,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
 export default router;

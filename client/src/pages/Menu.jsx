@@ -3,6 +3,110 @@ import { useParams } from "react-router-dom";
 import { api } from "../api";
 
 export default function Menu() {
+  const STEPS = [
+  { status: "new", label: "Order mil gaya" },
+  { status: "preparing", label: "Ban raha hai" },
+  { status: "ready", label: "Tayyar hai" },
+  { status: "served", label: "Serve ho gaya" },
+];
+
+function OrderStatus({ slug, publicId, restaurant, onDone }) {
+  const [order, setOrder] = useState(null);
+  const [error, setError] = useState("");
+  const color = restaurant.themeColor;
+
+  useEffect(() => {
+    let stopped = false;
+    let timer;
+
+    const fetchStatus = async () => {
+      try {
+        const { data } = await api.get(`/orders/${slug}/track/${publicId}`);
+        if (stopped) return;
+        setOrder(data);
+        setError("");
+        if (["served", "cancelled"].includes(data.status)) clearInterval(timer);
+      } catch (err) {
+        if (stopped) return;
+        if (err.response?.status === 404) onDone();
+        else setError("Status update nahi ho raha, dobara koshish ho rahi hai...");
+      }
+    };
+
+    fetchStatus();
+    timer = setInterval(fetchStatus, 5000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [slug, publicId]);
+
+  if (!order) {
+    return <p className="p-6 text-center text-gray-500">Order ka status load ho raha hai...</p>;
+  }
+
+  const current = STEPS.findIndex((s) => s.status === order.status);
+  const finished = ["served", "cancelled"].includes(order.status);
+
+  return (
+    <div className="min-h-screen bg-gray-50 px-5 py-8">
+      <div className="mx-auto max-w-sm space-y-4 text-center">
+        <h1 className="text-2xl font-bold">{restaurant.name}</h1>
+        <p className="text-gray-600">
+          Order #{order.orderNumber} · Table {order.tableNumber}
+        </p>
+
+        {order.status === "cancelled" ? (
+          <div className="rounded-xl bg-red-50 p-4 text-red-700">
+            Yeh order cancel ho gaya hai. Mehrbani kar ke staff se baat karen.
+          </div>
+        ) : (
+          <ol className="space-y-2 rounded-xl bg-white p-4 text-left shadow">
+            {STEPS.map((step, i) => (
+              <li key={step.status} className="flex items-center gap-3">
+                <span
+                  className="flex h-7 w-7 items-center justify-center rounded-full text-sm text-white"
+                  style={{ backgroundColor: i <= current ? color : "#d1d5db" }}
+                >
+                  {i < current || order.status === "served" ? "✓" : i + 1}
+                </span>
+                <span className={i === current ? "font-semibold" : i < current ? "text-gray-700" : "text-gray-400"}>
+                  {step.label}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+
+        <div className="rounded-xl bg-white p-4 text-left shadow">
+          <ul className="text-sm">
+            {order.items.map((item, i) => (
+              <li key={i}>
+                {item.quantity} × {item.name}
+              </li>
+            ))}
+          </ul>
+          {order.note && <p className="mt-2 text-sm italic text-gray-600">Note: {order.note}</p>}
+          <p className="mt-2 font-semibold">
+            Total: {restaurant.currency} {order.total}
+          </p>
+        </div>
+
+        {error && <p className="text-sm text-amber-700">{error}</p>}
+
+        {finished && (
+          <button
+            onClick={onDone}
+            className="rounded-lg px-5 py-2 font-medium text-white"
+            style={{ backgroundColor: color }}
+          >
+            Aur order karen
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
   const { slug, tableNumber } = useParams();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -11,7 +115,8 @@ export default function Menu() {
   const [note, setNote] = useState("");
   const [placing, setPlacing] = useState(false);
   const [orderError, setOrderError] = useState("");
-  const [placed, setPlaced] = useState(null);
+ const trackKey = `track:${slug}`;
+const [trackId, setTrackId] = useState(() => localStorage.getItem(trackKey));
 
   useEffect(() => {
     api
@@ -45,7 +150,8 @@ export default function Menu() {
         note,
         items: lines.map((l) => ({ menuItemId: l._id, quantity: l.quantity })),
       });
-      setPlaced(order);
+      localStorage.setItem(trackKey, order.publicId);
+setTrackId(order.publicId);
       setCart({});
       setNote("");
       setShowCart(false);
@@ -66,28 +172,19 @@ export default function Menu() {
   const { restaurant, menu } = data;
   const color = restaurant.themeColor;
 
-  if (placed) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-gray-50 px-6 text-center">
-        <div className="text-5xl">✅</div>
-        <h1 className="text-2xl font-bold">Order mil gaya!</h1>
-        <p className="text-gray-600">
-          Order #{placed.orderNumber} · Table {placed.tableNumber}
-        </p>
-        <p className="text-lg font-semibold">
-          Total: {restaurant.currency} {placed.total}
-        </p>
-        <p className="text-sm text-gray-500">Aap ka order kitchen tak pahunch gaya hai.</p>
-        <button
-          onClick={() => setPlaced(null)}
-          className="mt-2 rounded-lg px-5 py-2 font-medium text-white"
-          style={{ backgroundColor: color }}
-        >
-          Aur order karen
-        </button>
-      </div>
-    );
-  }
+ if (trackId) {
+  return (
+    <OrderStatus
+      slug={slug}
+      publicId={trackId}
+      restaurant={restaurant}
+      onDone={() => {
+        localStorage.removeItem(trackKey);
+        setTrackId(null);
+      }}
+    />
+  );
+}
 
   return (
     <div className="min-h-screen bg-gray-50 pb-24">
