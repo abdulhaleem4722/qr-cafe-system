@@ -45,6 +45,12 @@ app.use("/api/orders", (req, res, next) =>
   req.method === "POST" ? orderLimiter(req, res, next) : next()
 );
 
+// QR scan ki ginti ko jhoote scans se bachao (sirf POST par, menu dekhna (GET) khula rehta hai)
+const scanLimiter = limiter(300);
+app.use("/api/menu", (req, res, next) =>
+  req.method === "POST" ? scanLimiter(req, res, next) : next()
+);
+
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: allowedOrigins } });
 

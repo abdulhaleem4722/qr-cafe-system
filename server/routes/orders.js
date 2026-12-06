@@ -166,7 +166,7 @@ router.patch("/:slug/:orderId/status", protect(["admin", "kitchen"]), async (req
 
     const order = await Order.findOneAndUpdate(
       { _id: req.params.orderId, restaurantId: restaurant._id },
-      { status },
+      { status, cancelledBy: status === "cancelled" ? "staff" : "" },
       { new: true }
     );
     if (!order) {
@@ -204,11 +204,49 @@ router.get("/:slug/track/:publicId", async (req, res) => {
       orderNumber: order.orderNumber,
       tableNumber: order.tableNumber,
       status: order.status,
+      cancelledBy: order.cancelledBy,
       items: order.items,
       total: order.total,
       note: order.note,
       createdAt: order.createdAt,
     });
+  } catch (err) {
+    serverError(res, err);
+  }
+});
+
+// POST /api/orders/:slug/track/:publicId/cancel  -> customer apna order cancel karta hai
+router.post("/:slug/track/:publicId/cancel", async (req, res) => {
+  try {
+    const restaurant = await Restaurant.findOne({ slug: req.params.slug });
+    if (!restaurant) {
+      return res.status(404).json({ message: "Cafe nahi mila" });
+    }
+
+    // Sirf "new" order cancel hota hai. Check aur badlao ek hi qadam mein hota hai.
+    const order = await Order.findOneAndUpdate(
+      { restaurantId: restaurant._id, publicId: req.params.publicId, status: "new" },
+      { status: "cancelled", cancelledBy: "customer" },
+      { new: true }
+    );
+
+    if (!order) {
+      const existing = await Order.findOne({
+        restaurantId: restaurant._id,
+        publicId: req.params.publicId,
+      }).select("status");
+
+      if (!existing) return res.status(404).json({ message: "Order nahi mila" });
+      if (existing.status === "cancelled") return res.json({ status: "cancelled" });
+
+      return res.status(409).json({
+        message: "Kitchen is order par kaam shuru kar chuka hai, ab cancel nahi ho sakta. Mehrbani kar ke staff se baat karen.",
+        status: existing.status,
+      });
+    }
+
+    req.app.get("io").to(`restaurant:${restaurant._id}`).emit("order:updated", order);
+    res.json({ status: order.status });
   } catch (err) {
     serverError(res, err);
   }

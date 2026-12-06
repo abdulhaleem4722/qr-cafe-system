@@ -25,6 +25,9 @@ const money = (currency, n) => `${currency} ${Number(n).toLocaleString("en-PK")}
 function OrderStatus({ slug, publicId, restaurant, onDone }) {
   const [order, setOrder] = useState(null);
   const [error, setError] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
   const color = safeColor(restaurant.themeColor);
 
   useEffect(() => {
@@ -53,6 +56,25 @@ function OrderStatus({ slug, publicId, restaurant, onDone }) {
     };
   }, [slug, publicId]);
 
+  const cancelOrder = async () => {
+    setCancelError("");
+    setCancelling(true);
+    try {
+      await api.post(`/orders/${slug}/track/${publicId}/cancel`);
+      setOrder((o) => ({ ...o, status: "cancelled", cancelledBy: "customer" }));
+      setConfirming(false);
+    } catch (err) {
+      const data = err.response?.data;
+      if (err.response?.status === 409) {
+        setOrder((o) => ({ ...o, status: data?.status || o.status }));
+        setConfirming(false);
+      }
+      setCancelError(data?.message || "Cancel nahi ho saka, dobara koshish karen");
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   if (!order) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-stone-50 text-stone-500">
@@ -76,9 +98,15 @@ function OrderStatus({ slug, publicId, restaurant, onDone }) {
       <div className="mx-auto -mt-10 max-w-md space-y-4 px-4">
         {cancelled ? (
           <div className="rounded-2xl bg-white p-5 text-center shadow-lg">
-            <p className="text-4xl">😕</p>
-            <p className="mt-2 font-semibold text-red-700">Yeh order cancel ho gaya hai</p>
-            <p className="mt-1 text-sm text-stone-500">Mehrbani kar ke staff se baat karen.</p>
+            <p className="text-4xl">{order.cancelledBy === "customer" ? "👍" : "😕"}</p>
+            <p className="mt-2 font-semibold text-red-700">
+              {order.cancelledBy === "customer" ? "Aap ne yeh order cancel kar diya" : "Yeh order cancel ho gaya hai"}
+            </p>
+            <p className="mt-1 text-sm text-stone-500">
+              {order.cancelledBy === "customer"
+                ? "Koi baat nahi, jab dil chahe naya order de den."
+                : "Mehrbani kar ke staff se baat karen."}
+            </p>
           </div>
         ) : (
           <div className="rounded-2xl bg-white p-5 shadow-lg">
@@ -102,11 +130,7 @@ function OrderStatus({ slug, publicId, restaurant, onDone }) {
                     >
                       {done ? "✓" : i + 1}
                     </span>
-                    <span
-                      className={
-                        active ? "font-semibold" : i < current ? "text-stone-700" : "text-stone-400"
-                      }
-                    >
+                    <span className={active ? "font-semibold" : i < current ? "text-stone-700" : "text-stone-400"}>
                       {step.label}
                     </span>
                   </li>
@@ -128,13 +152,56 @@ function OrderStatus({ slug, publicId, restaurant, onDone }) {
               </li>
             ))}
           </ul>
-          {order.note && <p className="mt-3 rounded-lg bg-stone-100 p-2 text-sm italic text-stone-600">Note: {order.note}</p>}
+          {order.note && (
+            <p className="mt-3 rounded-lg bg-stone-100 p-2 text-sm italic text-stone-600">Note: {order.note}</p>
+          )}
           <div className="mt-3 flex justify-between border-t pt-3 font-bold">
             <span>Total</span>
             <span>{money(restaurant.currency, order.total)}</span>
           </div>
         </div>
 
+        {order.status === "new" && !confirming && (
+          <button
+            onClick={() => {
+              setCancelError("");
+              setConfirming(true);
+            }}
+            className="w-full rounded-2xl border-2 border-red-200 bg-white py-3 font-semibold text-red-600 active:scale-[0.99]"
+          >
+            Order cancel karen
+          </button>
+        )}
+
+        {order.status === "new" && confirming && (
+          <div className="rounded-2xl border-2 border-red-200 bg-red-50 p-4 text-center">
+            <p className="font-semibold text-red-800">Kya aap sach mein yeh order cancel karna chahte hain?</p>
+            <div className="mt-3 flex gap-2">
+              <button
+                onClick={cancelOrder}
+                disabled={cancelling}
+                className="flex-1 rounded-xl bg-red-600 py-2.5 font-semibold text-white disabled:opacity-60"
+              >
+                {cancelling ? "Ho raha hai..." : "Haan, cancel karen"}
+              </button>
+              <button
+                onClick={() => setConfirming(false)}
+                disabled={cancelling}
+                className="flex-1 rounded-xl bg-white py-2.5 font-semibold text-stone-700 ring-1 ring-stone-300"
+              >
+                Nahi
+              </button>
+            </div>
+          </div>
+        )}
+
+        {order.status === "preparing" && (
+          <p className="text-center text-sm text-stone-500">
+            Order ban raha hai, is liye ab cancel nahi ho sakta. Zaroorat ho to staff se baat karen.
+          </p>
+        )}
+
+        {cancelError && <p className="text-center text-sm text-red-600">{cancelError}</p>}
         {error && <p className="text-center text-sm text-amber-700">{error}</p>}
 
         {finished && (
@@ -192,6 +259,18 @@ export default function Menu() {
       .then(({ data }) => setData(data))
       .catch((err) => setError(err.response?.data?.message || "Menu load nahi hua"));
   }, [slug]);
+
+
+  useEffect(() => {
+  const key = `scanned:${slug}:${tableNumber}`;
+  try {
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+  } catch {
+    /* storage band ho to bhi ginti chalne den */
+  }
+  api.post(`/menu/${slug}/scan`).catch(() => {});
+}, [slug, tableNumber]);
 
   useEffect(() => {
     try {

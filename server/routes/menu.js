@@ -3,6 +3,7 @@ import Restaurant from "../models/Restaurant.js";
 import Category from "../models/Category.js";
 import MenuItem from "../models/MenuItem.js";
 import { serverError } from "../utils/serverError.js";
+import ScanDay from "../models/ScanDay.js";
 
 const router = express.Router();
 
@@ -46,6 +47,28 @@ router.get("/:slug", async (req, res) => {
       },
       menu,
     });
+  } catch (err) {
+    serverError(res, err);
+  }
+});
+
+
+// POST /api/menu/:slug/scan  -> customer ne QR scan kar ke menu khola (roz ki ginti)
+router.post("/:slug/scan", async (req, res) => {
+  try {
+    const restaurant = await Restaurant.findOne({ slug: req.params.slug, isActive: true }).select("_id");
+    if (!restaurant) return res.status(404).json({ message: "Cafe nahi mila" });
+
+    const day = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await ScanDay.updateOne({ restaurantId: restaurant._id, day }, { $inc: { count: 1 } }, { upsert: true });
+        break;
+      } catch (err) {
+        if (err.code !== 11000) throw err;
+      }
+    }
+    res.json({ ok: true });
   } catch (err) {
     serverError(res, err);
   }

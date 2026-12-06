@@ -5,7 +5,7 @@ import Table from "../models/Table.js";
 import { protect } from "../middleware/auth.js";
 import Order from "../models/Order.js";
 import { serverError } from "../utils/serverError.js";
-
+import ScanDay from "../models/ScanDay.js";
 const router = express.Router();
 router.use(protect(["admin"]));
 
@@ -21,6 +21,16 @@ router.use((req, res, next) => {
 
 const pick = (obj, keys) =>
   Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
+
+const ALLOWED_TAGS = ["popular", "spicy", "new"];
+const parseTags = (v) => [
+  ...new Set(
+    String(v ?? "")
+      .split(",")
+      .map((t) => t.trim().toLowerCase())
+      .filter((t) => ALLOWED_TAGS.includes(t))
+  ),
+];
 
 const handle = (fn) => async (req, res) => {
   try {
@@ -57,15 +67,15 @@ router.post(
   "/categories",
   handle(async (req, res) => {
     const rid = req.user.restaurantId;
-   const name = String(req.body.name ?? "").trim().slice(0, 60);
+    const name = String(req.body.name ?? "").trim().slice(0, 60);
     if (!name) return res.status(400).json({ message: "Category ka naam zaroori hai" });
+    const icon = String(req.body.icon ?? "").trim().slice(0, 8);
 
     const count = await Category.countDocuments({ restaurantId: rid });
-    const category = await Category.create({ restaurantId: rid, name, sortOrder: count });
+    const category = await Category.create({ restaurantId: rid, name, icon, sortOrder: count });
     res.status(201).json(category);
   })
 );
-
 router.patch(
   "/categories/:id",
   handle(async (req, res) => {
@@ -99,25 +109,28 @@ router.post(
   "/items",
   handle(async (req, res) => {
     const rid = req.user.restaurantId;
-    const { categoryId, name, description, price, image } = req.body;
+    const { categoryId, name, description, price, image, emoji, tags } = req.body;
 
+    if (typeof categoryId !== "string") return res.status(400).json({ message: "Category ghalat hai" });
     const category = await Category.findOne({ _id: categoryId, restaurantId: rid });
     if (!category) return res.status(400).json({ message: "Category ghalat hai" });
 
     const cleanName = String(name ?? "").trim().slice(0, 80);
     const cleanPrice = Number(price);
-    if (cleanPrice > 1000000) return res.status(400).json({ message: "Price bohat zyada hai" });
     if (!cleanName || !Number.isFinite(cleanPrice) || cleanPrice < 0) {
       return res.status(400).json({ message: "Naam aur sahi price zaroori hain" });
     }
+    if (cleanPrice > 1000000) return res.status(400).json({ message: "Price bohat zyada hai" });
 
     const item = await MenuItem.create({
       restaurantId: rid,
       categoryId,
       name: cleanName,
-      description: description || "",
+      description: String(description ?? "").slice(0, 300),
       price: cleanPrice,
-      image: image || "",
+      image: typeof image === "string" ? image.slice(0, 500) : "",
+      emoji: String(emoji ?? "").trim().slice(0, 8),
+      tags: parseTags(tags),
     });
     res.status(201).json(item);
   })
@@ -127,15 +140,28 @@ router.patch(
   "/items/:id",
   handle(async (req, res) => {
     const rid = req.user.restaurantId;
-    const data = pick(req.body, ["name", "description", "price", "image", "isAvailable", "categoryId"]);
+    const data = pick(req.body, [
+      "name", "description", "price", "image", "isAvailable", "categoryId", "emoji", "tags",
+    ]);
+
+    if (data.name !== undefined) {
+      data.name = String(data.name).trim().slice(0, 80);
+      if (!data.name) return res.status(400).json({ message: "Naam zaroori hai" });
+    }
+    if (data.description !== undefined) data.description = String(data.description).slice(0, 300);
+    if (data.emoji !== undefined) data.emoji = String(data.emoji).trim().slice(0, 8);
+    if (data.tags !== undefined) data.tags = parseTags(data.tags);
+    if (data.isAvailable !== undefined) data.isAvailable = data.isAvailable === true;
+    if (data.image !== undefined) data.image = typeof data.image === "string" ? data.image.slice(0, 500) : "";
 
     if (data.price !== undefined) {
       data.price = Number(data.price);
-      if (!Number.isFinite(data.price) || data.price < 0) {
+      if (!Number.isFinite(data.price) || data.price < 0 || data.price > 1000000) {
         return res.status(400).json({ message: "Price ghalat hai" });
       }
     }
-    if (data.categoryId) {
+    if (data.categoryId !== undefined) {
+      if (typeof data.categoryId !== "string") return res.status(400).json({ message: "Category ghalat hai" });
       const category = await Category.findOne({ _id: data.categoryId, restaurantId: rid });
       if (!category) return res.status(400).json({ message: "Category ghalat hai" });
     }
@@ -240,6 +266,11 @@ router.get(
       row.revenue += o.total;
     }
 
+    const active = await Order.countDocuments({
+  restaurantId: req.user.restaurantId,
+  status: { $in: ["new", "preparing", "ready"] },
+});
+
     res.json({
       range,
       totalOrders: sold.length,
@@ -256,6 +287,106 @@ router.get(
         total: o.total,
         itemCount: o.items.reduce((n, i) => n + i.quantity, 0),
         createdAt: o.createdAt,
+      })),
+    });
+  })
+);
+
+// ---------- DASHBOARD ----------
+const dayKey = (date) => new Date(new Date(date).getTime() + OFFSET_MS).toISOString().slice(0, 10);
+const trend = (cur, prev) => (prev > 0 ? Math.round(((cur - prev) / prev) * 100) : null);
+const sumTotal = (list) => list.reduce((s, o) => s + o.total, 0);
+
+router.get(
+  "/dashboard",
+  handle(async (req, res) => {
+    const rid = req.user.restaurantId;
+    const days = req.query.range === "30" ? 30 : 7;
+    const start = startOfLocalDay(days - 1);
+    const prevStart = startOfLocalDay(days * 2 - 1);
+    const startKey = dayKey(start);
+
+    const [orders, scanDocs, active, newOrders] = await Promise.all([
+      Order.find({ restaurantId: rid, createdAt: { $gte: prevStart } }).sort("-createdAt").lean(),
+      ScanDay.find({ restaurantId: rid, day: { $gte: dayKey(prevStart) } }).lean(),
+      Order.countDocuments({ restaurantId: rid, status: { $in: ["new", "preparing", "ready"] } }),
+      Order.countDocuments({ restaurantId: rid, status: "new" }),
+    ]);
+
+    const soldCur = orders.filter((o) => o.createdAt >= start && o.status !== "cancelled");
+    const soldPrev = orders.filter((o) => o.createdAt < start && o.status !== "cancelled");
+    const scansCur = scanDocs.filter((s) => s.day >= startKey).reduce((n, s) => n + s.count, 0);
+    const scansPrev = scanDocs.filter((s) => s.day < startKey).reduce((n, s) => n + s.count, 0);
+    const revCur = sumTotal(soldCur);
+    const revPrev = sumTotal(soldPrev);
+    const avgCur = soldCur.length ? Math.round(revCur / soldCur.length) : 0;
+    const avgPrev = soldPrev.length ? Math.round(revPrev / soldPrev.length) : 0;
+
+    const byDay = new Map();
+    for (let i = 0; i < days; i++) {
+      const key = dayKey(new Date(start.getTime() + i * DAY_MS));
+      byDay.set(key, { date: key, orders: 0, revenue: 0, scans: 0 });
+    }
+    for (const o of soldCur) {
+      const row = byDay.get(dayKey(o.createdAt));
+      if (row) {
+        row.orders += 1;
+        row.revenue += o.total;
+      }
+    }
+    for (const s of scanDocs) {
+      const row = byDay.get(s.day);
+      if (row) row.scans = s.count;
+    }
+    const series = [...byDay.values()];
+
+    const itemMap = new Map();
+    for (const o of soldCur) {
+      for (const i of o.items) {
+        const k = String(i.menuItemId);
+        const row = itemMap.get(k) || { id: k, name: i.name, quantity: 0, revenue: 0 };
+        row.quantity += i.quantity;
+        row.revenue += i.quantity * i.price;
+        itemMap.set(k, row);
+      }
+    }
+    const top = [...itemMap.values()].sort((a, b) => b.quantity - a.quantity).slice(0, 3);
+    const menuDocs = top.length
+      ? await MenuItem.find({ _id: { $in: top.map((t) => t.id) }, restaurantId: rid }).select("image emoji price").lean()
+      : [];
+    const topItems = top.map((t) => {
+      const m = menuDocs.find((d) => String(d._id) === t.id);
+      return {
+        ...t,
+        image: m?.image || "",
+        emoji: m?.emoji || "",
+        price: m?.price ?? Math.round(t.revenue / t.quantity),
+      };
+    });
+
+    res.json({
+      range: days,
+      cards: {
+        scans: { value: scansCur, trend: trend(scansCur, scansPrev), spark: series.map((s) => s.scans) },
+        orders: { value: soldCur.length, trend: trend(soldCur.length, soldPrev.length), spark: series.map((s) => s.orders) },
+        revenue: { value: revCur, trend: trend(revCur, revPrev), spark: series.map((s) => s.revenue) },
+        average: {
+          value: avgCur,
+          trend: trend(avgCur, avgPrev),
+          spark: series.map((s) => (s.orders ? Math.round(s.revenue / s.orders) : 0)),
+        },
+      },
+      series,
+      topItems,
+      active,
+      newOrders,
+      recentOrders: orders.slice(0, 5).map((o) => ({
+        _id: o._id,
+        orderNumber: o.orderNumber,
+        tableNumber: o.tableNumber,
+        status: o.status,
+        total: o.total,
+        items: o.items.map((i) => `${i.quantity} ${i.name}`).join(", "),
       })),
     });
   })

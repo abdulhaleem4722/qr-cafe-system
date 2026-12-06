@@ -10,6 +10,7 @@ import MenuItem from "./models/MenuItem.js";
 import Table from "./models/Table.js";
 import Order from "./models/Order.js";
 import Counter from "./models/Counter.js";
+import ScanDay from "./models/ScanDay.js";
 
 if (process.env.NODE_ENV !== "production") dns.setServers(["8.8.8.8", "1.1.1.1"]);
 dotenv.config();
@@ -26,6 +27,15 @@ const DEMO_PASSWORD = "demo1234";
 const OFFSET_MS = 5 * 60 * 60 * 1000; // Pakistan UTC+5
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const IMAGES = {
+  "Doodh Patti Chai": "/chai.jpg",
+  "Cold Coffee": "/coffee.jpg",
+  "Samosa (2 pcs)": "/samosa.jpg",
+  "French Fries": "/fries.jpg",
+  "Zinger Burger": "/burger.jpg",
+  "Chicken Tikka Pizza (Small)": "/pizza.jpg",
+  "Creamy Alfredo Pasta": "/pasta.jpg",
+};
 // [naam, price, tafseel, emoji, tags, kitna bikta hai (1-10)]
 const MENU = [
   { name: "Chai", icon: "☕", items: [
@@ -57,6 +67,7 @@ const MENU = [
     ["Chicken Tikka Pizza (Small)", 750, "Tikka chicken, shimla mirch aur cheese", "🍕", [], 3],
     ["Loaded Fries", 380, "Cheese, chicken aur khaas sauce wali fries", "🧀", ["spicy"], 4],
     ["Chicken Wings (6 pcs)", 520, "Chatpatay, tez masalay wale wings", "🍗", ["spicy"], 3],
+    ["Creamy Alfredo Pasta", 520, "Malaidar sauce mein pakka pasta, cheese ke saath", "🍝", ["new"], 5],
   ]},
   { name: "Desserts", icon: "🍰", items: [
     ["Gulab Jamun (2 pcs)", 150, "Garam, sheeray mein tar gulab jamun", "🍡", [], 3],
@@ -113,6 +124,7 @@ if (old) {
     Table.deleteMany({ restaurantId: rid }),
     User.deleteMany({ restaurantId: rid }),
     Counter.deleteMany({ restaurantId: rid }),
+    ScanDay.deleteMany({ restaurantId: rid }),
   ]);
   await Restaurant.deleteOne({ _id: rid });
 }
@@ -144,7 +156,12 @@ for (const [index, cat] of MENU.entries()) {
     cat.items.map(([name, price, description, emoji, tags]) => ({
       restaurantId,
       categoryId: category._id,
-      name, price, description, emoji, tags,
+      name,
+      price,
+      description,
+      emoji,
+      tags,
+      image: IMAGES[name] || "",
     }))
   );
   cat.items.forEach((item, i) => catalog.push({ doc: docs[i], weight: item[5] }));
@@ -197,6 +214,20 @@ orders.sort((a, b) => a.createdAt - b.createdAt);
 orders.forEach((o, i) => (o.orderNumber = i + 1));
 await Order.insertMany(orders);
 await Counter.create({ restaurantId, seq: orders.length });
+
+const dayKey = (ms) => new Date(ms + OFFSET_MS).toISOString().slice(0, 10);
+const perDay = {};
+for (const o of orders) {
+  const k = dayKey(o.createdAt.getTime());
+  perDay[k] = (perDay[k] || 0) + 1;
+}
+await ScanDay.insertMany(
+  Object.entries(perDay).map(([day, n]) => ({
+    restaurantId,
+    day,
+    count: Math.round(n * (1.7 + rng() * 0.8)),
+  }))
+);
 
 const revenue = orders.filter((o) => o.status === "served").reduce((s, o) => s + o.total, 0);
 console.log(`Chai Adda tayyar ✅`);

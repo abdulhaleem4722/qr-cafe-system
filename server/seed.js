@@ -9,10 +9,20 @@ import Category from "./models/Category.js";
 import MenuItem from "./models/MenuItem.js";
 import Table from "./models/Table.js";
 import Order from "./models/Order.js";
+import ScanDay from "./models/ScanDay.js";
 
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 dotenv.config();
 
+const IMAGES = {
+  "Doodh Patti Chai": "/chai.jpg",
+  "Cold Coffee": "/coffee.jpg",
+  "Samosa (2 pcs)": "/samosa.jpg",
+  "French Fries": "/fries.jpg",
+  "Zinger Burger": "/burger.jpg",
+  "Chicken Tikka Pizza (Small)": "/pizza.jpg",
+  "Creamy Alfredo Pasta": "/pasta.jpg",
+};
 const menu = {
   "Chai": [
     ["Doodh Patti Chai", 80, "Garam, kadak doodh patti chai"],
@@ -31,6 +41,7 @@ const menu = {
     ["Chicken Sandwich", 350, "Grilled chicken club sandwich"],
     ["Chicken Roll Paratha", 300, "Paratha roll, imli chutney"],
     ["Pizza (Small)", 650, "Chicken tikka pizza"],
+    ["Creamy Alfredo Pasta", 520, "Malaidar sauce mein pakka pasta, cheese ke saath", "🍝", ["new"], 5],
   ],
   "Cold Drinks": [
     ["Cold Drink (Regular)", 100, "Pepsi / 7up / Mirinda"],

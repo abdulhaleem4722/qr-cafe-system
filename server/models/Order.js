@@ -25,6 +25,7 @@ const orderSchema = new mongoose.Schema(
       enum: ["new", "preparing", "ready", "served", "cancelled"],
       default: "new",
     },
+    cancelledBy: { type: String, enum: ["", "customer", "staff"], default: "" },
   },
   { timestamps: true }
 );

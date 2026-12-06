@@ -48,6 +48,7 @@ export default function Kitchen() {
   const [soundOn, setSoundOn] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [loaded, setLoaded] = useState(false);
+  const [notice, setNotice] = useState("");
   const audioRef = useRef(null);
   const soundRef = useRef(false);
 
@@ -97,7 +98,14 @@ export default function Kitchen() {
       applyUpdate(order);
       if (soundRef.current && audioRef.current) playBeep(audioRef.current);
     });
-    socket.on("order:updated", applyUpdate);
+   socket.on("order:updated", (order) => {
+  applyUpdate(order);
+  if (order.status === "cancelled" && order.cancelledBy === "customer") {
+    setNotice(`⚠️ Table ${order.tableNumber}: Order #${order.orderNumber} customer ne cancel kar diya`);
+    if (soundRef.current && audioRef.current) playBeep(audioRef.current);
+    setTimeout(() => setNotice(""), 10000);
+  }
+});
 
     const timer = setInterval(() => setNow(Date.now()), 30000);
 
@@ -192,7 +200,9 @@ export default function Kitchen() {
           🔕 Naye order par awaaz ke liye yahan dabayen (browser pehle ek click maangta hai)
         </button>
       )}
-
+{notice && (
+  <p className="bg-orange-100 px-4 py-2.5 text-center text-sm font-semibold text-orange-900">{notice}</p>
+)}
       {error && <p className="bg-red-50 px-4 py-2 text-center text-sm text-red-700">{error}</p>}
 
       <main className="mx-auto grid max-w-7xl gap-4 p-4 md:grid-cols-3">
