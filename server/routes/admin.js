@@ -32,6 +32,11 @@ const parseTags = (v) => [
   ),
 ];
 
+const cleanImage = (v) => {
+  const s = typeof v === "string" ? v.trim().slice(0, 500) : "";
+  return /^(https:\/\/|\/[^/])/.test(s) ? s : "";
+};
+
 const handle = (fn) => async (req, res) => {
   try {
     await fn(req, res);
@@ -79,7 +84,18 @@ router.post(
 router.patch(
   "/categories/:id",
   handle(async (req, res) => {
-    const data = pick(req.body, ["name", "sortOrder", "isActive"]);
+    const data = pick(req.body, ["name", "icon", "sortOrder", "isActive"]);
+    if (data.name !== undefined) {
+      data.name = String(data.name).trim().slice(0, 60);
+      if (!data.name) return res.status(400).json({ message: "Category ka naam zaroori hai" });
+    }
+    if (data.icon !== undefined) data.icon = String(data.icon).trim().slice(0, 8);
+    if (data.isActive !== undefined) data.isActive = data.isActive === true;
+    if (data.sortOrder !== undefined) {
+      data.sortOrder = Number(data.sortOrder);
+      if (!Number.isFinite(data.sortOrder)) return res.status(400).json({ message: "Data ghalat hai" });
+    }
+
     const category = await Category.findOneAndUpdate(
       { _id: req.params.id, restaurantId: req.user.restaurantId },
       data,
@@ -89,7 +105,6 @@ router.patch(
     res.json(category);
   })
 );
-
 router.delete(
   "/categories/:id",
   handle(async (req, res) => {
@@ -128,7 +143,7 @@ router.post(
       name: cleanName,
       description: String(description ?? "").slice(0, 300),
       price: cleanPrice,
-      image: typeof image === "string" ? image.slice(0, 500) : "",
+      image: cleanImage(image),
       emoji: String(emoji ?? "").trim().slice(0, 8),
       tags: parseTags(tags),
     });
@@ -152,7 +167,7 @@ router.patch(
     if (data.emoji !== undefined) data.emoji = String(data.emoji).trim().slice(0, 8);
     if (data.tags !== undefined) data.tags = parseTags(data.tags);
     if (data.isAvailable !== undefined) data.isAvailable = data.isAvailable === true;
-    if (data.image !== undefined) data.image = typeof data.image === "string" ? data.image.slice(0, 500) : "";
+   if (data.image !== undefined) data.image = cleanImage(data.image);
 
     if (data.price !== undefined) {
       data.price = Number(data.price);
