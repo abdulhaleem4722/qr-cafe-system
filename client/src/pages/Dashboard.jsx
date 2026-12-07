@@ -46,7 +46,7 @@ function Spark({ data, stroke }) {
     .map((v, i) => `${(i / (data.length - 1)) * w},${h - 4 - ((v - min) / span) * (h - 8)}`)
     .join(" ");
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="h-10 w-28" fill="none">
+    <svg viewBox={`0 0 ${w} ${h}`} className="h-8 w-24" fill="none">
       <polyline points={pts} stroke={stroke} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -67,17 +67,19 @@ function Trend({ value, days }) {
 function StatCard({ icon, label, value, trend, spark, tone, days }) {
   const t = TONES[tone];
   return (
-    <div className={`flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-br ${t.card} to-night-800 p-5 ring-1 ring-white/10`}>
-      <div className="flex items-center gap-4">
-        <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-2xl ${t.icon}`}>{icon}</span>
-        <div>
-          <p className="text-sm text-slate-300">{label}</p>
-          <p className="text-2xl font-extrabold text-white">{value}</p>
-          <Trend value={trend} days={days} />
+    <div className={`relative overflow-hidden rounded-2xl bg-gradient-to-br ${t.card} to-night-800 p-5 ring-1 ring-white/10`}>
+      <div className="flex items-center gap-3">
+        <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-xl ${t.icon}`}>{icon}</span>
+        <div className="min-w-0">
+          <p className="truncate text-sm text-slate-300">{label}</p>
+          <p className="truncate text-2xl font-extrabold text-white">{value}</p>
         </div>
       </div>
-      <div className="hidden sm:block">
-        <Spark data={spark} stroke={t.stroke} />
+      <div className="mt-3 flex items-end justify-between gap-2">
+        <Trend value={trend} days={days} />
+        <div className="shrink-0">
+          <Spark data={spark} stroke={t.stroke} />
+        </div>
       </div>
     </div>
   );
