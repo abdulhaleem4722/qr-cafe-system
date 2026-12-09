@@ -384,6 +384,7 @@ export default function Menu() {
 
   const { restaurant } = data;
   const color = safeColor(restaurant.themeColor);
+  const closed = restaurant.isOpen === false;
 
   if (trackId) {
     return (
@@ -415,6 +416,12 @@ export default function Menu() {
           </div>
           <h1 className="mt-6 text-3xl font-extrabold tracking-tight">{restaurant.name}</h1>
           {restaurant.tagline && <p className="mt-1 text-sm opacity-90">{restaurant.tagline}</p>}
+          {closed && (
+  <p className="mt-3 rounded-xl bg-black/40 px-3 py-2 text-sm font-semibold">
+    🔒 Cafe abhi band hai. Aap menu dekh sakte hain, lekin order nahi de sakte.
+  </p>
+)}
+
         </div>
       </header>
 
@@ -636,11 +643,11 @@ export default function Menu() {
 
             <button
               onClick={placeOrder}
-              disabled={placing || lines.length === 0}
+             disabled={placing || lines.length === 0 || closed}
               className="mt-4 w-full rounded-2xl py-3.5 font-semibold text-white shadow disabled:opacity-60"
               style={{ backgroundColor: color }}
             >
-              {placing ? "Order ja raha hai..." : "Order karen"}
+             {closed ? "Cafe band hai" : placing ? "Order ja raha hai..." : "Order karen"}
             </button>
           </div>
         </div>

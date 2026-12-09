@@ -19,6 +19,7 @@ const restaurantSchema = new mongoose.Schema(
     themeColor: { type: String, default: "#d97706" },
     currency: { type: String, default: "Rs" },
     isActive: { type: Boolean, default: true },
+    isOpen: { type: Boolean, default: true },
   },
   { timestamps: true },
 );

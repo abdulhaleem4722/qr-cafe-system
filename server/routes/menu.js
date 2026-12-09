@@ -2,27 +2,20 @@ import express from "express";
 import Restaurant from "../models/Restaurant.js";
 import Category from "../models/Category.js";
 import MenuItem from "../models/MenuItem.js";
-import { serverError } from "../utils/serverError.js";
 import ScanDay from "../models/ScanDay.js";
+import { serverError } from "../utils/serverError.js";
 
 const router = express.Router();
 
 // GET /api/menu/:slug  -> cafe ka poora menu
 router.get("/:slug", async (req, res) => {
   try {
-    const restaurant = await Restaurant.findOne({
-      slug: req.params.slug,
-      isActive: true,
-    });
+    const restaurant = await Restaurant.findOne({ slug: req.params.slug, isActive: true });
     if (!restaurant) {
       return res.status(404).json({ message: "Cafe nahi mila" });
     }
 
-    const categories = await Category.find({
-      restaurantId: restaurant._id,
-      isActive: true,
-    }).sort("sortOrder");
-
+    const categories = await Category.find({ restaurantId: restaurant._id, isActive: true }).sort("sortOrder");
     const items = await MenuItem.find({ restaurantId: restaurant._id });
 
     const menu = categories.map((cat) => ({
@@ -40,10 +33,11 @@ router.get("/:slug", async (req, res) => {
         address: restaurant.address,
         phone: restaurant.phone,
         themeColor: restaurant.themeColor,
+        currency: restaurant.currency,
         tagline: restaurant.tagline,
         openingHours: restaurant.openingHours,
         coverImage: restaurant.coverImage,
-        currency: restaurant.currency,
+        isOpen: restaurant.isOpen !== false,
       },
       menu,
     });
@@ -52,8 +46,7 @@ router.get("/:slug", async (req, res) => {
   }
 });
 
-
-// POST /api/menu/:slug/scan  -> customer ne QR scan kar ke menu khola (roz ki ginti)
+// POST /api/menu/:slug/scan  -> QR scan ki roz ki ginti
 router.post("/:slug/scan", async (req, res) => {
   try {
     const restaurant = await Restaurant.findOne({ slug: req.params.slug, isActive: true }).select("_id");

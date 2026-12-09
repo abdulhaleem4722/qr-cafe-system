@@ -6,6 +6,7 @@ import { protect } from "../middleware/auth.js";
 import Order from "../models/Order.js";
 import { serverError } from "../utils/serverError.js";
 import ScanDay from "../models/ScanDay.js";
+import Restaurant from "../models/Restaurant.js";
 const router = express.Router();
 router.use(protect(["admin"]));
 
@@ -404,6 +405,121 @@ router.get(
         items: o.items.map((i) => `${i.quantity} ${i.name}`).join(", "),
       })),
     });
+  })
+);
+
+// ---------- SETTINGS ----------
+const settingsImage = (v) => {
+  const s = typeof v === "string" ? v.trim().slice(0, 500) : "";
+  return /^(https:\/\/|\/[^/])/.test(s) ? s : "";
+};
+
+const settingsOf = (r) => ({
+  name: r.name,
+  slug: r.slug,
+  tagline: r.tagline || "",
+  address: r.address || "",
+  phone: r.phone || "",
+  openingHours: r.openingHours || "",
+  themeColor: r.themeColor || "#b45309",
+  currency: r.currency || "Rs",
+  logo: r.logo || "",
+  coverImage: r.coverImage || "",
+  isOpen: r.isOpen !== false,
+});
+
+router.get(
+  "/settings",
+  handle(async (req, res) => {
+    const r = await Restaurant.findById(req.user.restaurantId);
+    if (!r) return res.status(404).json({ message: "Cafe nahi mila" });
+    res.json(settingsOf(r));
+  })
+);
+
+router.patch(
+  "/settings",
+  handle(async (req, res) => {
+    const body = req.body || {};
+    const data = {};
+
+    if (body.name !== undefined) {
+      const v = String(body.name).trim().slice(0, 60);
+      if (!v) return res.status(400).json({ message: "Cafe ka naam zaroori hai" });
+      data.name = v;
+    }
+    for (const [key, max] of [["tagline", 80], ["address", 200], ["phone", 30], ["openingHours", 60]]) {
+      if (body[key] !== undefined) data[key] = String(body[key]).trim().slice(0, max);
+    }
+    if (body.themeColor !== undefined) {
+      if (!/^#[0-9a-fA-F]{6}$/.test(String(body.themeColor))) {
+        return res.status(400).json({ message: "Rang ka code ghalat hai" });
+      }
+      data.themeColor = body.themeColor;
+    }
+    if (body.isOpen !== undefined) data.isOpen = body.isOpen === true;
+    if (body.logo !== undefined) data.logo = settingsImage(body.logo);
+    if (body.coverImage !== undefined) data.coverImage = settingsImage(body.coverImage);
+
+    const r = await Restaurant.findByIdAndUpdate(req.user.restaurantId, data, { new: true, runValidators: true });
+    if (!r) return res.status(404).json({ message: "Cafe nahi mila" });
+    res.json(settingsOf(r));
+  })
+);
+
+// ---------- ORDERS KI LIST (admin) ----------
+router.get(
+  "/orders",
+  handle(async (req, res) => {
+    const limit = 20;
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const filter = { restaurantId: req.user.restaurantId };
+
+    const status = typeof req.query.status === "string" ? req.query.status : "";
+    if (status === "active") filter.status = { $in: ["new", "preparing", "ready"] };
+    else if (["new", "preparing", "ready", "served", "cancelled"].includes(status)) filter.status = status;
+
+    const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 10) : "";
+    if (/^\d+$/.test(q)) {
+      const n = Number(q);
+      filter.$or = [{ orderNumber: n }, { tableNumber: n }];
+    }
+
+    const [total, orders] = await Promise.all([
+      Order.countDocuments(filter),
+      Order.find(filter).sort("-createdAt").skip((page - 1) * limit).limit(limit).lean(),
+    ]);
+
+    res.json({
+      orders: orders.map((o) => ({
+        _id: o._id,
+        orderNumber: o.orderNumber,
+        tableNumber: o.tableNumber,
+        status: o.status,
+        total: o.total,
+        note: o.note,
+        cancelledBy: o.cancelledBy,
+        createdAt: o.createdAt,
+        items: o.items.map((i) => ({ name: i.name, quantity: i.quantity, price: i.price })),
+      })),
+      total,
+      page,
+      pages: Math.max(1, Math.ceil(total / limit)),
+    });
+  })
+);
+
+
+// ---------- BELL / SIDEBAR KI GINTI ----------
+router.get(
+  "/summary",
+  handle(async (req, res) => {
+    const rid = req.user.restaurantId;
+    const [newOrders, active] = await Promise.all([
+      Order.countDocuments({ restaurantId: rid, status: "new" }),
+      Order.countDocuments({ restaurantId: rid, status: { $in: ["new", "preparing", "ready"] } }),
+    ]);
+    res.json({ newOrders, active });
   })
 );
 

@@ -22,15 +22,8 @@ const nextOrderNumber = async (restaurantId) => {
       );
       if (existing) return existing.seq;
 
-      // Pehli baar: maujooda sab se bare order number se aage chalo
-      const last = await Order.findOne({ restaurantId })
-        .sort("-orderNumber")
-        .select("orderNumber")
-        .lean();
-      const created = await Counter.create({
-        restaurantId,
-        seq: (last?.orderNumber || 0) + 1,
-      });
+      const last = await Order.findOne({ restaurantId }).sort("-orderNumber").select("orderNumber").lean();
+      const created = await Counter.create({ restaurantId, seq: (last?.orderNumber || 0) + 1 });
       return created.seq;
     } catch (err) {
       if (err.code !== 11000) throw err;
@@ -42,12 +35,12 @@ const nextOrderNumber = async (restaurantId) => {
 // POST /api/orders/:slug  -> customer order deta hai
 router.post("/:slug", async (req, res) => {
   try {
-    const restaurant = await Restaurant.findOne({
-      slug: req.params.slug,
-      isActive: true,
-    });
+    const restaurant = await Restaurant.findOne({ slug: req.params.slug, isActive: true });
     if (!restaurant) {
       return res.status(404).json({ message: "Cafe nahi mila" });
+    }
+    if (restaurant.isOpen === false) {
+      return res.status(403).json({ message: "Cafe abhi band hai, is waqt order nahi liya ja sakta" });
     }
 
     const { tableNumber, items, note } = req.body;
@@ -68,11 +61,7 @@ router.post("/:slug", async (req, res) => {
     }
     const cleanNote = typeof note === "string" ? note.trim().slice(0, 200) : "";
 
-    const table = await Table.findOne({
-      restaurantId: restaurant._id,
-      number: tableNo,
-      isActive: true,
-    });
+    const table = await Table.findOne({ restaurantId: restaurant._id, number: tableNo, isActive: true });
     if (!table) {
       return res.status(400).json({ message: "Yeh table maujood nahi" });
     }
@@ -96,12 +85,7 @@ router.post("/:slug", async (req, res) => {
       }
 
       totalQty += quantity;
-      orderItems.push({
-        menuItemId: found._id,
-        name: found.name,
-        price: found.price,
-        quantity,
-      });
+      orderItems.push({ menuItemId: found._id, name: found.name, price: found.price, quantity });
       total += found.price * quantity;
     }
 
@@ -130,6 +114,7 @@ router.post("/:slug", async (req, res) => {
     serverError(res, err);
   }
 });
+
 // GET /api/orders/:slug  -> orders ki list (sirf staff)
 router.get("/:slug", protect(["admin", "kitchen"]), async (req, res) => {
   try {
@@ -151,6 +136,7 @@ router.get("/:slug", protect(["admin", "kitchen"]), async (req, res) => {
     serverError(res, err);
   }
 });
+
 // PATCH /api/orders/:slug/:orderId/status  -> status badalna (sirf staff)
 router.patch("/:slug/:orderId/status", protect(["admin", "kitchen"]), async (req, res) => {
   try {
@@ -192,10 +178,7 @@ router.get("/:slug/track/:publicId", async (req, res) => {
       return res.status(404).json({ message: "Cafe nahi mila" });
     }
 
-    const order = await Order.findOne({
-      restaurantId: restaurant._id,
-      publicId: req.params.publicId,
-    });
+    const order = await Order.findOne({ restaurantId: restaurant._id, publicId: req.params.publicId });
     if (!order) {
       return res.status(404).json({ message: "Order nahi mila" });
     }
@@ -215,7 +198,7 @@ router.get("/:slug/track/:publicId", async (req, res) => {
   }
 });
 
-// POST /api/orders/:slug/track/:publicId/cancel  -> customer apna order cancel karta hai
+// POST /api/orders/:slug/track/:publicId/cancel  -> customer apna "new" order cancel karta hai
 router.post("/:slug/track/:publicId/cancel", async (req, res) => {
   try {
     const restaurant = await Restaurant.findOne({ slug: req.params.slug });
